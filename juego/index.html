@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ROL · Mesa MERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/mesa.css?v=43" />
+</head>
+<body>
+<div id="splash" class="splash">
+  <img src="assets/splash-camino.png?v=2" alt="" />
+  <div class="splash-copy">
+    <p class="eyebrow">MERP · Joc Internacional</p>
+    <h1>El Gran Camino</h1>
+    <p>La Tierra Media no es un pasillo.<br />El juego hace de Director.</p>
+    <button type="button" class="lab primary" id="splashEnter">Entrar a la mesa</button>
+  </div>
+</div>
+<div class="wrap">
+  <header class="chrome" id="chrome">
+    <div class="chrome-brand">
+      <p class="eyebrow">ROL · MERP · Joc</p>
+      <h1>La mesa</h1>
+      <p class="lede">
+        El juego hace de Director. Vos tirás cada riesgo; si no tirás, no avanza.
+      </p>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button type="button" class="active" data-tab="crear">Crear personaje</button>
+      <button type="button" data-tab="ficha">Hoja RS-1</button>
+      <button type="button" data-tab="mesa">Mesa</button>
+    </nav>
+  </header>
+
+  <section id="crear" class="panel active">
+    <div class="sheet cg-layout">
+      <aside class="chibi-dock">
+        <div class="chibi-stage" id="cgChibi" aria-label="Figura del personaje"></div>
+        <div id="cgLook"></div>
+      </aside>
+      <div class="cg-main">
+        <h2>Crear personaje · §3 del básico</h2>
+        <div class="cg-steps" id="cgSteps"></div>
+        <div id="cgBody"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="mesa" class="panel">
+    <div class="travel-hud" id="travelHud" hidden>
+      <div class="vital-bar">
+        <div class="clock">
+          <div class="clock-face" id="clockFace">☀</div>
+          <div>
+            <strong id="clockTime">08:00</strong>
+            <span id="clockPhase">Día 1 · mañana</span>
+          </div>
+        </div>
+        <div class="bars">
+          <div class="meter-line">
+            <span>Energía <em id="enVal">100</em></span>
+            <div class="meter"><i id="enBar"></i></div>
+          </div>
+          <div class="meter-line">
+            <span>PV <em id="pvVal">—</em></span>
+            <div class="meter hurt"><i id="pvBar"></i></div>
+          </div>
+        </div>
+        <p class="hud-where" id="hudWhere"></p>
+        <p class="hud-story" id="hudStory"></p>
+        <label class="pace-wrap">Paso
+          <select id="paceSel">
+            <option value="sigiloso">Sigiloso</option>
+            <option value="cauteloso">Cauteloso</option>
+            <option value="andar" selected>Andar</option>
+            <option value="correr">Correr</option>
+          </select>
+        </label>
+        <details class="hud-more">
+          <summary>Más</summary>
+          <p class="hud-meta" id="hudMeta"></p>
+          <p class="hud-extra" id="hudExtra"></p>
+          <p class="hud-tip" id="hudTip"></p>
+        </details>
+      </div>
+    </div>
+    <div class="mesa-board">
+      <aside class="map-rail" aria-label="Mapa del viaje">
+        <div class="road-map" id="roadMap" aria-label="Mapa del Gran Camino"></div>
+      </aside>
+      <div class="stage">
+        <figure class="scene" id="sceneFig">
+          <img id="sceneImg" src="assets/camino-dia.png" alt="Escena" />
+          <div id="battleArena" class="battle-arena" hidden>
+            <img class="battle-bg" id="battleBg" alt="" />
+            <div class="battle-foe-wrap" id="battleFoeWrap">
+              <div class="battle-cameo foe">
+                <img class="battle-sprite foe" id="battleFoe" alt="Adversario" />
+              </div>
+              <div class="battle-fx" id="battleFoeFx" aria-hidden="true"></div>
+            </div>
+            <div class="battle-you-wrap" id="battleYouWrap">
+              <div class="battle-cameo you">
+                <img class="battle-sprite you" id="battleYou" alt="Vos" />
+              </div>
+              <div class="battle-peana" aria-hidden="true"></div>
+              <div class="battle-fx" id="battleYouFx" aria-hidden="true"></div>
+            </div>
+            <div class="battle-hud-mini" id="battleHudMini"></div>
+          </div>
+          <figcaption id="sceneCaption">El Gran Camino.</figcaption>
+        </figure>
+        <div class="story">
+          <h2 id="storyTitle">Gran Camino</h2>
+          <div class="story-scroll" id="storyText"></div>
+          <div class="story-foot">
+            <div class="choices" id="choices"></div>
+            <div class="dice">
+              <div class="die" id="dieTens">·</div>
+              <div class="die" id="dieUnits">·</div>
+              <span>=</span>
+              <strong id="dieTotal">—</strong>
+              <button type="button" class="lab" id="rollDice" disabled>Elegí una acción</button>
+              <button type="button" class="lab ghost" id="resetViaje" title="Reiniciar viaje">↺</button>
+            </div>
+            <div id="lastRollCard" class="last-roll" aria-live="polite"></div>
+            <p class="log" id="mesaLog"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="ficha" class="panel">
+    <div class="sheet" id="fichaForm">
+      <h2>RS-1 · Hoja de personaje</h2>
+      <div class="ficha-hero">
+        <div class="chibi-stage compact" id="fichaChibi" aria-label="Retrato"></div>
+        <div id="fichaLook"></div>
+      </div>
+      <div class="grid-id">
+        <label class="field">Nombre <input id="nombre" /></label>
+        <label class="field">Raza <select id="raza"></select></label>
+        <label class="field">Profesión <select id="profesion"></select></label>
+        <label class="field">Nivel <input id="nivel" type="number" min="1" /></label>
+        <label class="field">Estatura <input id="estatura" /></label>
+        <label class="field">Peso <input id="peso" /></label>
+        <label class="field">Pelo <input id="pelo" /></label>
+        <label class="field">Ojos <input id="ojos" /></label>
+        <label class="field">Actitud <input id="actitud" /></label>
+        <label class="field">Especial <input id="especial" /></label>
+        <label class="field">APA (tirada) <input id="apaRoll" type="number" min="1" max="100" /></label>
+        <label class="field">Arma <select id="arma"></select></label>
+        <label class="field">Oro (piezas) <input id="oro" type="number" min="0" /></label>
+      </div>
+      <p class="note" id="xpLine"></p>
+      <p class="note" id="armaBlurb"></p>
+      <p class="note" id="metaPj"></p>
+      <div class="row-actions">
+        <button type="button" class="lab primary" id="rollStats">Tirar características (×6, mín. 20)</button>
+        <button type="button" class="lab" id="resetPj">Ficha en blanco</button>
+      </div>
+      <p class="log" id="fichaLog"></p>
+      <div id="istariSheet"></div>
+      <table class="stats">
+        <thead>
+          <tr><th>Característica</th><th>Abr.</th><th>Valor</th><th>Normal</th><th>Raza</th><th>Total</th></tr>
+        </thead>
+        <tbody id="statsBody"></tbody>
+      </table>
+      <div class="skills">
+        <h2>Habilidades</h2>
+        <table>
+          <thead>
+            <tr><th>Habilidad</th><th>Grado</th><th>Bonus grado</th><th>Carac.</th><th>Esp.</th><th>Total</th></tr>
+          </thead>
+          <tbody id="skillsBody"></tbody>
+        </table>
+      </div>
+
+      <div class="spell-sheet" id="spellSheet">
+        <h2>Sortilegios</h2>
+        <p class="note" id="spellNota"></p>
+        <div class="spell-lista" id="spellLista"></div>
+      </div>
+
+      <p class="note">Grados = adolescencia (CGT-5) + desarrollo × nivel (CGT-4), con puntos de armas en el arma elegida. No se editan a mano. Primario &lt; 90 se sube al tirar. <strong>H+</strong> = bonus de herencia / reliquias halladas (nacimiento o botín).</p>
+
+      <div class="armadura-sheet" id="armaduraSheet">
+        <h2>Armadura</h2>
+        <div class="armadura-opciones" id="armaduraOpciones"></div>
+        <p class="note" id="armaduraNota"></p>
+      </div>
+
+      <div class="arco-sheet" id="arcoSheet">
+        <h2>Arco · historia principal</h2>
+        <div id="arcoBox"></div>
+        <p class="note">No es un cartel: es el hilo de tu personaje — la primera arma de la historia. Vigente, para explorar, para entregar o cerrada. Se actualiza con la mesa.</p>
+      </div>
+
+      <div class="herencia-sheet" id="herenciaSheet">
+        <h2>Herencia · reliquias</h2>
+        <div id="herenciaBox"></div>
+        <p class="note">La de nacimiento no se vende. Las halladas (Erebor, cofres, Moria…) aparecen acá en ámbar y también arriba del zurrón con etiqueta Reliquia. Los bonus ya suman en habilidades (columna H+).</p>
+      </div>
+
+      <div class="viaje-sheet" id="viajeSheet">
+        <h2>Hoja de viaje · botín</h2>
+        <p class="viaje-resumen" id="viajeResumen"></p>
+        <div class="viaje-equipo" id="viajeEquipo"></div>
+        <ul class="viaje-lista" id="viajeBotin"></ul>
+        <p class="note">Lo del camino se lista acá. Reliquias primero, en letras ámbar. Oro se suma solo. Armas: primaria o secundaria. Armaduras: tildá arriba en la sección Armadura. Vender en el mercado o acá (las reliquias no).</p>
+      </div>
+    </div>
+  </section>
+
+  <footer class="site-foot">ROL · uso personal / mesa de amigos · el Básico es la autoridad</footer>
+</div>
+<script src="data/merp.js?v=21"></script>
+<script src="data/camino.js?v=5"></script>
+<script src="data/mundo.js?v=6"></script>
+<script src="data/origen.js?v=2"></script>
+<script src="data/eras.js?v=15"></script>
+<script src="data/beleriand.js?v=4"></script>
+<script src="data/era-encounters.js?v=2"></script>
+<script src="data/istari.js?v=2"></script>
+<script src="data/patrons.js?v=2"></script>
+<script src="data/capitulos.js?v=1"></script>
+<script src="data/delves.js?v=11"></script>
+<script src="data/crecimiento.js?v=6"></script>
+<script src="data/pinceladas.js?v=1"></script>
+<script src="data/mecanicas.js?v=3"></script>
+<script src="data/obra.js?v=2"></script>
+<script src="data/mejora9.js?v=1"></script>
+<script src="data/expansion.js?v=13"></script>
+<script src="data/alma.js?v=2"></script>
+<script src="data/valar-don.js?v=1"></script>
+<script src="data/combate.js?v=13"></script>
+<script src="js/chibi.js?v=8"></script>
+<script src="js/ficha.js?v=28"></script>
+<script src="js/chargen.js?v=15"></script>
+<script src="js/mesa.js?v=68"></script>
+<script>
+  ROL_MESA.init();
+  ROL_FICHA.init();
+  ROL_CHARGEN.init();
+</script>
+</body>
+</html>

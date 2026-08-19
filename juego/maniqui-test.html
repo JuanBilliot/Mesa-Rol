@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Maniquí · prueba</title>
+  <script type="importmap">
+  { "imports": { "three": "./vendor/three.module.js" } }
+  </script>
+  <style>
+    html, body { margin: 0; background: #1a1410; color: #eee; font-family: sans-serif; }
+    #stage { width: 320px; height: 480px; margin: 24px auto; background: #b8a888; }
+    #log { max-width: 40rem; margin: 0 auto; white-space: pre-wrap; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div id="stage"></div>
+  <pre id="log">iniciando…</pre>
+  <script type="module">
+    import "./js/maniqui.mjs";
+    const log = (m) => { document.getElementById("log").textContent += "\n" + m; };
+    const el = document.getElementById("stage");
+    try {
+      window.MANIQUI.mount(el, { raza: "dunedain", look: { hairId: "rubio" } });
+      log("MANIQUI.mount llamado");
+      // esperar carga glb
+      const t0 = performance.now();
+      const wait = () => {
+        const canvas = el.querySelector("canvas");
+        const hasModel = !!(window.MANIQUI && el.querySelector("canvas"));
+        if (canvas && performance.now() - t0 > 800) {
+          // probe internals via canvas size
+          log("OK canvas " + canvas.width + "x" + canvas.height);
+          log("RESULT=PASS");
+          document.title = "PASS";
+          return;
+        }
+        if (performance.now() - t0 > 8000) {
+          log("RESULT=FAIL timeout");
+          document.title = "FAIL";
+          return;
+        }
+        if (el.textContent.includes("No cargó")) {
+          log("RESULT=FAIL load error");
+          document.title = "FAIL";
+          return;
+        }
+        requestAnimationFrame(wait);
+      };
+      requestAnimationFrame(wait);
+    } catch (e) {
+      log("RESULT=FAIL " + e);
+      document.title = "FAIL";
+    }
+  </script>
+</body>
+</html>
