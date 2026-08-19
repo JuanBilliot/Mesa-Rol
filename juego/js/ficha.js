@@ -1011,7 +1011,8 @@
           ? "<br/><strong>Alma:</strong> <span class='equipo-alma'>" + window.ALMA.summaryLine(pj) + "</span>"
           : "") +
         (window.VALAR_DON && window.VALAR_DON.has(pj)
-          ? "<br/><strong>Don:</strong> " + window.VALAR_DON.hudChip(pj) + " " + pj.valarDon.name + " nv." + (pj.valarDon.nivel || 1)
+          ? "<br/><strong>Don:</strong> " + window.VALAR_DON.hudChip(pj) + " " +
+            (window.VALAR_DON.summaryLine ? window.VALAR_DON.summaryLine(pj) : (pj.valarDon.name + " nv." + (pj.valarDon.nivel || 1)))
           : "") +
         (pj.armaNacimiento && (pj.arma !== pj.armaNacimiento.armaId || (window.ALMA && window.ALMA.soulInHand && window.ALMA.soulInHand(pj, pj.arma)))
           ? "<br/><button type='button' class='lab primary' data-birth='1'>Volver a «" +

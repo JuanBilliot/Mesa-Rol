@@ -148,7 +148,9 @@ window.ISTARI = (function () {
       "<p class='mech'>Nivel cuerpo <strong>" + (pj.nivel || 1) + "</strong> · espíritu <strong>" + (pj.espirituNivel || "?") +
       "</strong> · manifestación " + Math.round((pj.manifestacion || 0.35) * 100) + "% · PP máx ~" + (pp || 0) + "</p>" +
       (window.VALAR_DON && window.VALAR_DON.has(pj)
-        ? "<p class='loot-card'>" + window.VALAR_DON.hudChip(pj) + " " + pj.valarDon.istariHue + " · " + pj.valarDon.name + "</p>"
+        ? "<p class='loot-card'>" + window.VALAR_DON.hudChip(pj) + " " +
+          (window.VALAR_DON.hueLine ? window.VALAR_DON.hueLine(pj) : (pj.valarDon.istariHue + " · " + pj.valarDon.name)) +
+          "</p>"
         : "") +
       "<p class='note'>TR, resistencia y runas usan espíritu cuando conviene. Combate escala por nivel de cuerpo.</p>" +
       "</div>"

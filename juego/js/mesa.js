@@ -3217,8 +3217,9 @@
     } else if (dark && has("noche_amiga")) {
       mods.push("noche amiga");
     } else if (lit && nightLike) {
-      bo += 6 + (window.VALAR_DON.nv(pj) || 1);
-      mods.push("luz de Elentári");
+      const night = window.VALAR_DON.nightLight ? window.VALAR_DON.nightLight(pj) : { bo: 6 + (window.VALAR_DON.nv(pj) || 1), note: "luz" };
+      bo += night.bo || 0;
+      mods.push(night.note || "luz de los Valar");
     }
     if (J) {
       const wc = J.weatherCombatMod(S);
@@ -3634,18 +3635,10 @@
       savePj();
     }
     let valarNote = "";
-    let valarReveal = false;
-    if (pj && window.VALAR_DON) {
-      if (window.VALAR_DON.shouldAwaken(pj, foe, { boss: wasBoss })) {
-        const g = window.VALAR_DON.grant(pj, { day: S.day });
-        savePj();
-        valarNote = window.VALAR_DON.sceneHtml(g);
-        valarReveal = true;
-        if (window.ROL_FICHA && window.ROL_FICHA.refresh) window.ROL_FICHA.refresh();
-      } else {
-        valarNote = window.VALAR_DON.growth(pj, Math.round(xpWin * 0.4)) || "";
-        if (valarNote) savePj();
-      }
+    const valarReveal = false;
+    if (pj && window.VALAR_DON && window.VALAR_DON.growth) {
+      valarNote = window.VALAR_DON.growth(pj, Math.round(xpWin * 0.4)) || "";
+      if (valarNote) savePj();
     }
     let almaNote = "";
     let almaDrop = null;
@@ -6145,7 +6138,7 @@
       why +
       "<p class='mech'>Época actual · <strong>" + cur.name + "</strong></p>" +
       (dests.length
-        ? "<p class='note'>Nivel 5+. Coste: PP + oro + un día por salto.</p>"
+        ? "<p class='note'>Nivel 5+. Coste: PP + oro + un día por salto. Cerrar una Edad (1ª, 2ª o 3ª) puede dejar un don: lo tira el Master, no se elige.</p>"
         : "<p>Acá se termina lo que tus años cubren.</p>")
     );
     const items = dests.map((e) => {
@@ -6170,11 +6163,26 @@
           pj.pp -= cost.pp;
           pj.oro -= cost.gold;
           advanceTime(cost.days * 24);
+          const fromId = cur.id;
           const tgt = EP.applyTravel(pj, e.id);
+          let valarNote = "";
+          let valarReveal = false;
+          if (window.VALAR_DON && window.VALAR_DON.tryGrantForAge) {
+            const g = window.VALAR_DON.tryGrantForAge(pj, fromId, tgt.id, { day: S.day });
+            if (g) {
+              valarNote = window.VALAR_DON.sceneHtml(g, pj);
+              valarReveal = true;
+              if (window.ROL_FICHA && window.ROL_FICHA.refresh) window.ROL_FICHA.refresh();
+            }
+          }
           savePj();
           saveState();
           journal("Viaje temporal · " + tgt.short);
           paintHud();
+          if (valarReveal) {
+            setScene("rivendel.png", "El cielo se abre un instante.");
+            setTitle("Una presencia");
+          }
           narrate(
             "<p class='loot-card'><strong>" + tgt.name + "</strong></p>" +
             "<p>" + tgt.desc + "</p>" +
@@ -6184,7 +6192,8 @@
               ? "<p>Gondolin y Angband ya no están. Al oeste, <strong>Lindon</strong>. Al este, <strong>Eregion</strong>.</p>"
               : tgt.id === "silmarillion"
                 ? "<p>Beleriand vuelve a existir. Gondolin, Doriath, el norte.</p>"
-                : "<p>El mapa se recorre hacia Eriador: Bree, Rivendel, el este que conocés.</p>")
+                : "<p>El mapa se recorre hacia Eriador: Bree, Rivendel, el este que conocés.</p>") +
+            valarNote
           );
           setChoices([{ label: "Seguir en " + place.name, primary: true, fn: () => sceneHub(place) }]);
         },
