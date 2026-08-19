@@ -1,8 +1,9 @@
 /**
- * Combate MERP compacto + CST-1 (armas).
- * AT/CT del básico son enormes; el ritmo sigue el ejemplo de Naug.
+ * Combate MERP: parrillas AT/CT del básico (tablas-at.js) + CST-1 (armas).
+ * El ritmo sigue el ejemplo de Naug; el resultado sale de la tabla del arma, no de una fórmula única.
  */
 window.COMBATE = (function () {
+  /* AT compacto de respaldo si no carga tablas-at.js. El libro va por arma. */
   const AT = {
     none:       { miss: 8,  div: 7,  a: 86 },
     cuero:      { miss: 18, div: 8,  a: 95 },
@@ -348,7 +349,10 @@ window.COMBATE = (function () {
     });
   }
 
-  function lookupAT(total, armor) {
+  function lookupAT(total, armor, weapon) {
+    if (window.TABLAS_AT && window.TABLAS_AT.lookupAT) {
+      return window.TABLAS_AT.lookupAT(total, armor, weapon);
+    }
     const spec = AT[armor] || AT.cuero;
     if (total < spec.miss) return { hits: 0, crit: null, miss: true };
     const hits = Math.min(22, Math.max(1, Math.floor((total - spec.miss) / spec.div)));
@@ -376,7 +380,10 @@ window.COMBATE = (function () {
     return arr[Math.floor(Math.random() * arr.length)];
   }
 
-  function resolveCrit(raw, letter) {
+  function resolveCrit(raw, letter, type) {
+    if (window.TABLAS_AT && window.TABLAS_AT.resolveCrit) {
+      return window.TABLAS_AT.resolveCrit(raw, letter, type);
+    }
     const bump = { A: 0, B: 12, C: 24, D: 38, E: 55 };
     const n = raw + (bump[letter] || 0);
     let band = "scratch";

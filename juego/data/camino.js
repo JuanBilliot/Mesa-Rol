@@ -23,8 +23,8 @@ window.CAMINO = (function () {
       density: "denso",
       region: "comarca",
       kind: "town",
-      image: "hobbiton.png",
-      caption: "Posada de paso. Lodo y cerveza.",
+      image: "camino-dia.png",
+      caption: "El Gallo Flotante. Lodo, lúpulo, el firme que ya no es Hobbiton.",
     },
     {
       id: "brandivino",
@@ -88,9 +88,7 @@ window.CAMINO = (function () {
       image: "trollshaws.png",
       caption: "El Mitheithel. Después, bosque de trolls.",
       sides: [
-        { id: "cueva-trolls", name: "La hendidura de las piedras" },
-        { id: "cueva-orcos", name: "Cueva de orcos (bosque)" },
-        { id: "criadero-trolls", name: "Criadero de trolls (bosque adentro)" },
+        { id: "colimbos", name: "Los Colimbos · Páramo Largo" },
       ],
     },
     {

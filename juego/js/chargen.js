@@ -30,7 +30,7 @@
     secreto: "ninguno",
     juramento: "",
     look: window.CHIBI ? window.CHIBI.blankLook("dunedain") : { hairId: "negro", eyeId: "gris", hairStyle: "largo", beard: "none", touched: {} },
-    epoca: window.EPOCAS ? window.EPOCAS.DEFAULT : "comunidad",
+    epoca: "comunidad",
   };
 
   function $(id) { return document.getElementById(id); }
@@ -112,21 +112,24 @@
   }
 
   function step0() {
-    const eras = window.EPOCAS ? window.EPOCAS.LIST : [];
+    const EP = window.EPOCAS;
+    const eras = EP ? EP.erasForRace(draft.raza) : [];
     const eraOpts = eras.map((e) =>
       '<option value="' + e.id + '"' + (draft.epoca === e.id ? " selected" : "") + ">" + e.name + "</option>"
     ).join("");
-    const eraNote = eras.find((e) => e.id === draft.epoca);
+    const note = EP && EP.eraLifespanNote
+      ? EP.eraLifespanNote(draft.raza, draft.epoca)
+      : "";
     return (
       "<p class='note'>§3 del básico. El retrato es la figurita Mini Epic de la raza. Elegí Sindar y ves un elfo; Hobbit, un hobbit. Sin recortes ni tintes.</p>" +
-      "<p class='note'>El origen de la mesa sigue la raza: hobbit→Comarca, noldor→Puertos Grises, silvano→Bosque Verde, dúnadan→Fornost, istari→Rivendel, etc. La primera ciudad que no sea tu hogar dispara la <em>misión real</em>.</p>" +
+      "<p class='note'>El origen sigue la raza. La primera ciudad que no sea tu hogar dispara la <em>misión real</em>.</p>" +
       '<label class="field">Nombre <input id="cgNombre" value="' + (draft.nombre || "") + '" /></label>' +
       '<label class="field">Raza / cultura <select id="cgRaza">' +
       M.RACES.map((r) => '<option value="' + r.id + '"' + (draft.raza === r.id ? " selected" : "") + ">" + r.name + "</option>").join("") +
       "</select></label>" +
       (eraOpts
-        ? '<label class="field">Época de la historia <select id="cgEpoca">' + eraOpts + "</select></label>" +
-          "<p class='note' id='cgEpocaNote'>" + (eraNote ? eraNote.desc : "") + "</p>"
+        ? '<label class="field">Época de nacimiento <select id="cgEpoca">' + eraOpts + "</select></label>" +
+          "<p class='note' id='cgEpocaNote'>" + note + "</p>"
         : "") +
       "<p class='note' id='cgRaceNote'></p>" +
       '<div class="row-actions"><button type="button" class="lab primary" id="cgNext">Seguir →</button></div>'
@@ -358,6 +361,8 @@
     const p = prof();
     if ((stats[p.primary] || 0) < 90) stats[p.primary] = 90;
     const dominio = p.dominio || draft.dominio || "can";
+    const EP = window.EPOCAS;
+    const epoca = EP ? EP.clampEpoca(draft.raza, draft.epoca) : "comunidad";
     return M.buildFromChargen({
       nombre: draft.nombre,
       raza: draft.raza,
@@ -380,7 +385,8 @@
       look: draft.look,
       pelo: draft.pelo,
       ojos: draft.ojos,
-      epoca: draft.epoca || (window.EPOCAS ? window.EPOCAS.DEFAULT : "comunidad"),
+      epoca: epoca,
+      epocaNacimiento: epoca,
     });
   }
 
@@ -391,18 +397,19 @@
     });
     $("cgRaza")?.addEventListener("change", (e) => {
       draft.raza = e.target.value;
+      if (window.EPOCAS) draft.epoca = window.EPOCAS.clampEpoca(draft.raza, draft.epoca);
       if (window.CHIBI) draft.look = window.CHIBI.blankLook(draft.raza);
       raceNote();
       const ban = forbidden();
       if (ban.indexOf(draft.profesion) >= 0) draft.profesion = draft.raza === "istari" ? "mago" : "montaraz";
       paintChibi();
+      render();
     });
     $("cgEpoca")?.addEventListener("change", (e) => {
       draft.epoca = e.target.value;
       const note = $("cgEpocaNote");
-      if (note && window.EPOCAS) {
-        const ep = window.EPOCAS.byId(draft.epoca);
-        note.textContent = ep ? ep.desc : "";
+      if (note && window.EPOCAS && window.EPOCAS.eraLifespanNote) {
+        note.textContent = window.EPOCAS.eraLifespanNote(draft.raza, draft.epoca);
       }
     });
     raceNote();

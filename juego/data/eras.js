@@ -41,6 +41,79 @@ window.EPOCAS = (function () {
 
   const DEFAULT = "comunidad";
 
+  /** Viven lo bastante para nacer en el Silmarillion y llegar al final. */
+  const AGELESS = ["istari", "noldor", "sindar", "silvano", "medio-elfo"];
+
+  function spansAges(raza) {
+    return AGELESS.indexOf(raza) >= 0;
+  }
+
+  function birthEra(pj) {
+    if (!pj) return DEFAULT;
+    return pj.epocaNacimiento || pj.epoca || DEFAULT;
+  }
+
+  function erasForRace(_raza) {
+    return LIST.slice();
+  }
+
+  function clampEpoca(_raza, epocaId) {
+    if (LIST.some((e) => e.id === epocaId)) return epocaId;
+    return DEFAULT;
+  }
+
+  function prolongedLife(pj) {
+    if (!pj) return false;
+    if (pj.vidaProlongada) return true;
+    if (window.VALAR_DON && window.VALAR_DON.has && window.VALAR_DON.has(pj)) return true;
+    const almas = pj.almas || [];
+    if (almas.some((a) => a && (a.gift === "essencia" || a.gift === "anos"))) return true;
+    return false;
+  }
+
+  function grantYears(pj, why) {
+    if (!pj) return false;
+    if (spansAges(pj.raza) || pj.vidaProlongada) return false;
+    pj.vidaProlongada = true;
+    pj.vidaProlongadaPor = why || "don";
+    return true;
+  }
+
+  /**
+   * Elfos/Istari: hacia adelante desde el nacimiento, hasta el final.
+   * Mortales: se quedan en su Edad, salvo Comunidad → Elessar.
+   * Magia que alarga la vida: mismas reglas que un elfo (adelante, no atrás).
+   */
+  function canReachEra(pj, targetId) {
+    if (!targetId || !pj) return false;
+    const birth = birthEra(pj);
+    if (targetId === birth) return true;
+    const from = byId(birth).order || 4;
+    const to = byId(targetId).order || 4;
+    if (to < from) return false;
+    if (spansAges(pj.raza) || prolongedLife(pj)) return true;
+    if (birth === "comunidad" && targetId === "elessar") return true;
+    return false;
+  }
+
+  function hasEraHop(pj) {
+    if (!pj) return false;
+    const cur = pj.epoca || DEFAULT;
+    return LIST.some((e) => e.id !== cur && canReachEra(pj, e.id));
+  }
+
+  function eraLifespanNote(raza, epocaId) {
+    const ep = byId(epocaId);
+    const desc = ep ? ep.desc + " " : "";
+    if (spansAges(raza)) {
+      return desc + "Istari y Elfos: nacer en una Edad y construir la historia hacia el final.";
+    }
+    if (epocaId === "comunidad") {
+      return desc + "Los años alcanzan el reinado de Elessar. No más atrás ni a la Forja — salvo magia que alargue la vida.";
+    }
+    return desc + "Una vida, esta Edad. No llegás a las otras, a menos que algo mágico te dé años de más.";
+  }
+
   /**
    * Calidad de botín por época.
    * Primera Edad: magia suelta, artefactos colosales. Tercera/Cuarta: mundo más apagado.
@@ -164,6 +237,14 @@ window.EPOCAS = (function () {
     return true;
   }
 
+  /** Existe en el disco; no se ofrece hasta que el camino ya llegó al este. */
+  function placeUnlocked(place, pj, visited) {
+    if (!placeVisible(place, pj)) return false;
+    if (place.unveil !== "mordor") return true;
+    const v = visited || [];
+    return v.indexOf("minas-tirith") >= 0 || v.indexOf("osgiliath") >= 0 || v.indexOf("pelargir") >= 0;
+  }
+
   function activePlaces(pj) {
     const C = window.CAMINO;
     if (!C || !C.PLACES) return [];
@@ -189,10 +270,10 @@ window.EPOCAS = (function () {
 
   function canTravelAt(place, pj) {
     if (!place || !pj) return false;
+    if (!hasEraHop(pj)) return false;
     if ((Number(pj.nivel) || 1) < 5) return false;
     const portal = portalFor(pj.raza, pj.epoca);
     if (portal.placeId === place.id) return true;
-    /* Umbral entre tiempos: siempre sirve si esa ciudad está en el mapa de la época. */
     if (place.id === "ered-luin-puerta" && placeVisible(place, pj)) return true;
     return false;
   }
@@ -205,6 +286,7 @@ window.EPOCAS = (function () {
   }
 
   function applyTravel(pj, targetId) {
+    if (!canReachEra(pj, targetId)) return current(pj);
     const tgt = byId(targetId);
     pj.epoca = tgt.id;
     pj.epocaViajes = (pj.epocaViajes || 0) + 1;
@@ -322,9 +404,11 @@ window.EPOCAS = (function () {
   }
 
   return {
-    LIST, DEFAULT, LOOT, RACE_PORTAL, ANCHOR_TA,
+    LIST, DEFAULT, LOOT, RACE_PORTAL, ANCHOR_TA, AGELESS,
     byId, current, dangerMult, label, mapShift, lootProfile, lootLine,
-    placeVisible, activePlaces, portalFor,
+    spansAges, birthEra, erasForRace, clampEpoca, canReachEra,
+    prolongedLife, grantYears, hasEraHop, eraLifespanNote,
+    placeVisible, placeUnlocked, activePlaces, portalFor,
     canTravelAt, travelCost, applyTravel, foePoolFor, hubLine,
     displayPos, displayX, displayY, eraSide, mapZoom,
   };

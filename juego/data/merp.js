@@ -925,7 +925,12 @@ window.MERP = (function () {
     pj.juramento = draft.juramento || "";
     pj.apodo = null;
     pj.ambicionDone = false;
-    pj.epoca = draft.epoca || (window.EPOCAS ? window.EPOCAS.DEFAULT : "comunidad");
+    pj.epoca = (function () {
+      const EP = window.EPOCAS;
+      const raw = draft.epoca || "comunidad";
+      return EP && EP.clampEpoca ? EP.clampEpoca(draft.raza, raw) : raw;
+    }());
+    pj.epocaNacimiento = draft.epocaNacimiento || pj.epoca;
     pj.epocaViajes = 0;
     (draft.kit || []).forEach((id) => {
       const g = kitOf(id);

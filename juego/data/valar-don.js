@@ -32,7 +32,7 @@ window.VALAR_DON = (function () {
     const id = ((foe && (foe._foeId || foe.id)) || "").toLowerCase();
     const name = ((foe && foe.name) || "").toLowerCase();
     const blob = id + " " + name;
-    if (/balrog|sauron-sombra|glaurung|ungoliant|maiar-corrupto|gothmog|dragon-primera|annatar|feanor-rey|teniente-barad/.test(blob)) {
+    if (/balrog|sauron-sombra|glaurung|ungoliant|maiar-corrupto|gothmog|carcharoth|dragon-primera|annatar|feanor-rey|teniente-barad|rey-brujo|saruman|narlach/.test(blob)) {
       return true;
     }
     if (opts.boss || (foe && foe.boss)) return true;

@@ -81,6 +81,7 @@ window.DELVES = (function () {
         { id: "grieta", name: "Grieta tras el montón", prose: "El troll no cabe. Vos sí. Huele a metal más limpio.", exits: ["tesoro"], secret: "cripta" },
         { id: "cripta", name: "Cripta del botín fino", prose: "Espadas envueltas en trapos. Un elmo. Esto no lo gastaron en cerveza: lo temían o lo olvidaron.", exits: ["grieta"], hidden: true, loot: "legend" },
       ],
+      questGoal: { rooms: ["sala", "tesoro"], minRooms: 4 },
     },
 
     tumulos: {

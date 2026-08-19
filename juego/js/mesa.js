@@ -725,6 +725,7 @@
       oficio: null,
       weightWarn: false,
       shadowHeat: 0,
+      colimbos: null,
     };
   }
 
@@ -817,8 +818,14 @@
       }
     }
     const pj = window.ROL_PJ;
-    if (window.EPOCAS && window.EPOCAS.placeVisible) {
-      out = out.filter((n) => n.place && window.EPOCAS.placeVisible(n.place, pj));
+    const offered = (p) => {
+      if (!p) return false;
+      if (window.EPOCAS && window.EPOCAS.placeVisible && !window.EPOCAS.placeVisible(p, pj)) return false;
+      if (window.EPOCAS && window.EPOCAS.placeUnlocked && !window.EPOCAS.placeUnlocked(p, pj, S.visited || [])) return false;
+      return true;
+    };
+    if (window.EPOCAS) {
+      out = out.filter((n) => offered(n.place));
     }
     return out;
   }
@@ -1403,7 +1410,11 @@
     const legToId = destPending && destPending.id;
 
     const pj = window.ROL_PJ;
-    const eraVis = (p) => (!window.EPOCAS || window.EPOCAS.placeVisible(p, pj));
+    const eraVis = (p) => {
+      if (window.EPOCAS && window.EPOCAS.placeVisible && !window.EPOCAS.placeVisible(p, pj)) return false;
+      if (window.EPOCAS && window.EPOCAS.placeUnlocked && !window.EPOCAS.placeUnlocked(p, pj, visited)) return false;
+      return true;
+    };
 
     const show = C.PLACES.filter((p) => {
       if (!eraVis(p)) return false;
@@ -1813,9 +1824,6 @@
       cur.sides.forEach((s) => {
         items.push({ label: "Desvío · " + s.name, fn: () => enterSide(s.id) });
       });
-    }
-    if (cur && cur.hub) {
-      items.push({ label: "Servicios del lugar", primary: true, fn: () => sceneHub(cur) });
     }
     items.push({ label: "Acampar", fn: proposeCamp });
     items.push({
@@ -3231,7 +3239,7 @@
       mods: mods,
       tn: fight.foe.bd + 40,
     }) : "";
-    const at = K.lookupAT(total, fight.foe.armor);
+    const at = K.lookupAT(total, fight.foe.armor, w);
     if (at.miss) {
       const prose = K.strikeProse({ you: true, foeName, weapon: w, at, miss: true });
       battlePunch("foe", 0, { miss: true });
@@ -3272,7 +3280,7 @@
         (J ? J.verbal("critico", 0.9) : "") + card
       );
       askRoll("¿Dónde hirió?", (cr) => {
-        const c = K.resolveCrit(cr.value, letter);
+        const c = K.resolveCrit(cr.value, letter, (w.meta && w.meta.crit) || w.crit || "tajo");
         if (has("sed_de_oro") && c.stun > 0) c.stun += 1;
         fight.foe.hitsNow -= c.extra;
         fight.foe.stun += c.stun;
@@ -3329,7 +3337,7 @@
     const roll = M.rollOpen();
     const bo = Number(pet.bo) || 10;
     const total = roll.value + bo - (fight.foe.bd || 0);
-    const at = K.lookupAT(total, fight.foe.armor);
+    const at = K.lookupAT(total, fight.foe.armor, "daga");
     const verb = pet.species === "ave" ? "se lanza en picada" : "salta";
     if (at.miss) {
       return "<p class='mech'>" + pet.name + " " + verb +
@@ -3427,7 +3435,7 @@
     const armor = (XP && XP.playerArmorTier)
       ? XP.playerArmorTier(window.ROL_PJ)
       : "none";
-    const at = K.lookupAT(total, armor);
+    const at = K.lookupAT(total, armor, fight.foe.weapon);
     fight.parryNow = 0;
     if (at.miss) {
       const prose = K.strikeProse({ you: false, foeName: fight.foe.name, weapon: foeWeapon, at, miss: true });
@@ -3444,7 +3452,7 @@
     let crit = null;
     if (at.crit) {
       const cr = M.rollD100();
-      crit = K.resolveCrit(cr.value, at.crit);
+      crit = K.resolveCrit(cr.value, at.crit, foeWeapon.crit || "tajo");
       S.hits -= crit.extra;
       fight.stun += crit.stun;
       fight.bleed += crit.bleed;
@@ -3557,6 +3565,13 @@
 
     const wasBoss = !!(fight && fight.boss);
     const foeIdAlma = foe && (foe._foeId || foe.id);
+    S.lastKill = foe ? {
+      id: foe._foeId || foe.id,
+      name: foe.name,
+      nivel: foe.nivel,
+      tier: foe.tier,
+      boss: wasBoss || !!foe.boss,
+    } : null;
 
     fight = null;
     hideBattleArena();
@@ -3671,7 +3686,7 @@
       );
       setChoices(almaBondChoice(almaDrop, after || showDelveRoom).concat([
         { label: "Revisar la sala", ask: "Percepción", open: true, primary: !almaDrop, fn: (r) => searchPlace(r, after || showDelveRoom) },
-        { label: "Seguir adelante", primary: !almaDrop, fn: after || showDelveRoom },
+        { label: "Seguir adelante", primary: !almaDrop, fn: () => { S.lastKill = null; (after || showDelveRoom)(); } },
       ]));
       log("Fin del combate (delve).");
       return;
@@ -3698,6 +3713,7 @@
         ask: "Liderazgo",
         open: true,
         fn: (r) => {
+          S.lastKill = null;
           const t = r.value + skillBonus("liderazgo") + skillBonus("percepcion") / 2;
           if (M.mt2(t).ok) {
             gainGold(3 + Math.floor(Math.random() * 8), "Interrogatorio");
@@ -3710,7 +3726,7 @@
           setChoices([{ label: "Seguir", primary: true, fn: after || afterEncounter }]);
         },
       },
-      { label: "Seguir sin mirar", fn: after || afterEncounter },
+      { label: "Seguir sin mirar", fn: () => { S.lastKill = null; (after || afterEncounter)(); } },
     ]));
     log("Fin del combate.");
   }
@@ -3718,6 +3734,7 @@
   function downed() {
     fight = null;
     hideBattleArena();
+    S.lastKill = null;
     S.hits = 1;
     S.energy = 10;
     S.hour = 8;
@@ -4740,6 +4757,90 @@
     menu((opts.lead || "") + (J ? J.helpOnce("chest1", J.tip("chest")) : "") + (J ? J.verbal("cofre", 0.5) : ""));
   }
 
+  function applyKillLoot(masterRoll, then) {
+    const kill = S.lastKill;
+    const ED = window.EDAD;
+    if (!kill || !ED || !ED.dropFor) return false;
+    S.lastKill = null;
+    const pack = ED.dropFor(kill);
+    if (!pack) return false;
+    const pj = window.ROL_PJ;
+    const [gMin, gMax] = pack.gold;
+    const span = Math.max(0, gMax - gMin);
+    const gold = gMin + Math.floor((masterRoll / 100) * span);
+    const got = gainGold(gold, "Botín de " + pack.name);
+    let html = "<p><strong>" + pack.name + "</strong> no suelta lo mismo que un peaje de Bree.</p>";
+    html += "<p class='mech'>" + pack.flavor + "</p>";
+    html += "<p class='loot-card'><strong>+" + got + " oro</strong> · total <strong>" + ((pj && pj.oro) || 0) + "</strong></p>";
+
+    const unique = pack.unique;
+    const uniqueOk = unique && (pack.band >= 6 || kill.boss) && masterRoll >= 38;
+    const uniqueJunk = unique && unique.junk && pack.band <= 2;
+
+    if (uniqueJunk || (pack.junk && pack.band <= 2 && !uniqueOk)) {
+      const junk = uniqueJunk
+        ? { kind: "chatarra", name: unique.name, detail: unique.detail }
+        : (ED.JUNK
+          ? ED.JUNK[Math.floor(Math.random() * ED.JUNK.length)]
+          : { name: "Pañuelo sucio", detail: "Nada de canto." });
+      stowItem({ kind: "chatarra", name: junk.name, detail: junk.detail });
+      html += "<p class='loot-card'>" + junk.name + " — " + (junk.detail || "") + "</p>";
+      narrate(html);
+      setChoices([{ label: "Seguir", primary: true, fn: then }]);
+      paintHud();
+      return true;
+    }
+
+    if (uniqueOk && unique.relicOnly) {
+      const rel = {
+        kind: "reliquia",
+        name: unique.name,
+        detail: unique.detail,
+        legendary: true,
+      };
+      stowItem(rel);
+      html += notice("reliquia", "<p><strong>" + unique.name + "</strong></p><p>" + unique.detail + "</p>");
+      narrate(html);
+      setChoices([{ label: "Guardar y seguir", primary: true, fn: then }]);
+      paintHud();
+      return true;
+    }
+
+    if (uniqueOk && unique.armaId) {
+      const w = stowItem({
+        kind: "arma",
+        name: unique.name,
+        detail: unique.detail,
+        arma: unique.armaId,
+        armaId: unique.armaId,
+        bonus: unique.bonus || 0,
+        epithet: unique.epithet,
+        legendary: true,
+      });
+      offerEquip(w || {
+        name: unique.name,
+        detail: unique.detail,
+        bonus: unique.bonus,
+        legendary: true,
+      }, then, html);
+      return true;
+    }
+
+    if (pack.relic && Math.random() < pack.relic && masterRoll >= 62) {
+      findReliquia(then, html + "<p>Entre lo suyo, algo que no es de posada.</p>");
+      return true;
+    }
+    if (pack.weapon && Math.random() < pack.weapon && masterRoll >= 55) {
+      const w = rollWeaponFind(pack.band >= 4);
+      offerEquip(w, then, html + "<p>También hay un filo que no es de campesino.</p>");
+      return true;
+    }
+    narrate(html);
+    setChoices([{ label: "Seguir", primary: true, fn: then }]);
+    paintHud();
+    return true;
+  }
+
   function searchPlace(playerRoll, then) {
     const t = playerRoll.value + skillBonus("percepcion") + skillBonus("rastrear") / 2 + tiredMod();
     const band = M.mt2(t);
@@ -4754,6 +4855,7 @@
       setChoices([{ label: "Seguir", primary: true, fn: then }]);
       return;
     }
+    if (applyKillLoot(master, then)) return;
     /* Menos vacío, más jugoso */
     let masterRoll = master;
     if (J && S.lootPity) {
@@ -4837,6 +4939,7 @@
   }
 
   function enterSide(id) {
+    if (id === "colimbos") return sceneColimbos();
     if (id === "tumulos") return startDelve("tumulos", { backId: "bree" });
     if (id === "chet") return sceneChet();
     if (id === "cueva-trolls") return startDelve("cueva-trolls", { backId: "ultimo-puente" });
@@ -4872,6 +4975,10 @@
     if (eraDelves[id]) {
       const back = C.atPlace(S.km) || C.placeById(S.placeId);
       return startDelve(eraDelves[id], { backId: back && back.id });
+    }
+    if (DV && DV.get && DV.get(id)) {
+      const back = C.atPlace(S.km) || C.placeById(S.placeId);
+      return startDelve(id, { backId: back && back.id });
     }
   }
 
@@ -5326,6 +5433,14 @@
     saveState();
     const back = C.placeById(backId);
     const doneNote = completed ? notice("arco", "<p>Exploración clave completada — podés entregar misiones que lo exijan.</p>") : "";
+    if (siteId === "cueva-trolls" && S.colimbos && S.colimbos.stage !== "done" && roomsSeen >= 2) {
+      S.colimbos.cave = true;
+      S.colimbos.stage = "return";
+      saveState();
+      sceneColimbos();
+      if (doneNote) narrate(($("storyText").innerHTML || "") + doneNote);
+      return;
+    }
     if (siteId === "moria") {
       scenePuertasMoria(
         "<p class='loot-card'>Salís con polvo de Durin en la capa. Viste " + roomsSeen + " cámaras · ~" +
@@ -5938,6 +6053,29 @@
     const items = [
       { label: "Escuchar más", fn: () => scenePatronTalk(place, patron) },
     ];
+    const EP = window.EPOCAS;
+    const yearsPatrons = ["galadriel-patron", "melian", "cirdan", "varda", "eonwe-patron", "glorfindel-patron"];
+    if (EP && pj && !EP.spansAges(pj.raza) && !EP.prolongedLife(pj) && yearsPatrons.indexOf(patron.id) >= 0) {
+      items.push({
+        label: "Pedir que los años no cierren",
+        ask: "Presencia",
+        open: true,
+        fn: (r) => {
+          const t = r.value + (totals().PRE.total || 0);
+          const band = M.mt2(t);
+          if (band.ok && EP.grantYears(pj, patron.id)) {
+            savePj();
+            narrate(
+              "<p>«" + patron.name + "» no te hace elfo. Te deja los años abiertos: un don, no un derecho.</p>" +
+              "<p class='loot-card'>Los años se alargan. Ahora podés recorrer Edades hacia adelante.</p>"
+            );
+          } else {
+            narrate("<p>No. Los años de los mortales no se regatean en cada visita. " + band.label + " (" + Math.round(t) + ").</p>");
+          }
+          setChoices([{ label: "Volver", primary: true, fn: () => scenePatronTalk(place, patron) }]);
+        },
+      });
+    }
     if (patron.sendsLieutenant || (patron.lieutenantPool && patron.lieutenantPool.length)) {
       items.push({
         label: "«Mandá a quien me mida» (teniente acorde a tu nivel)",
@@ -5989,16 +6127,28 @@
     const pj = window.ROL_PJ;
     if (!EP || !pj) return sceneHub(place);
     const cur = EP.current(pj);
-    setTitle(place.name + " · viaje temporal");
+    const dests = EP.LIST.filter((e) => e.id !== cur.id && EP.canReachEra(pj, e.id));
+    setTitle(place.name + " · las Edades");
+    const birthLab = EP.byId(EP.birthEra(pj)).short;
+    let why = "<p>Naciste en <strong>" + birthLab + "</strong>. La historia va hacia adelante, no hacia atrás.</p>";
+    if (EP.spansAges(pj.raza)) {
+      why += "<p>Tu pueblo recorre las Edades hasta el final.</p>";
+    } else if (EP.prolongedLife(pj)) {
+      why += "<p>Algo mágico te alargó los años. Ahora podés seguir adelante, como quien no se le acaba el aliento.</p>";
+    } else if (EP.birthEra(pj) === "comunidad") {
+      why += "<p>Nacer en la Comunidad: los años alcanzan el reinado de Elessar. Nada más.</p>";
+    } else {
+      why += "<p>Una vida, esta Edad. La Forja, Beleriand o la paz temprana no se cruzan a pie: se mueren antes. Salvo magia que dé años de más.</p>";
+    }
     narrate(
-      "<p class='loot-card'>Viaje entre épocas</p>" +
-      "<p>Desde " + (EP.portalFor(pj.raza, pj.epoca).label || place.name) +
-      " un camino mágico abre grietas en el tiempo. No es teleporte: es <em>cambiar la capa del mundo</em> " +
-      "manteniendo al mismo viajero. Los sucesos, enemigos y tono se ajustan.</p>" +
+      "<p class='loot-card'>Las Edades que tu vida alcanza</p>" +
+      why +
       "<p class='mech'>Época actual · <strong>" + cur.name + "</strong></p>" +
-      "<p class='note'>Requisito: nivel 5+. Coste: PP + oro + un día de viaje por salto temporal.</p>"
+      (dests.length
+        ? "<p class='note'>Nivel 5+. Coste: PP + oro + un día por salto.</p>"
+        : "<p>Acá se termina lo que tus años cubren.</p>")
     );
-    const items = EP.LIST.filter((e) => e.id !== cur.id).map((e) => {
+    const items = dests.map((e) => {
       const cost = EP.travelCost(pj, e.id);
       return {
         label: e.short + " (" + cost.pp + " PP, " + cost.gold + " oro, " + cost.days + " día(s))",
@@ -6044,6 +6194,252 @@
     setChoices(items);
   }
 
+  function hubVoice(place) {
+    const id = place && place.id;
+    const table = {
+      hobbiton: {
+        welcome: "El Camino del Frente huele a pan. Las puertas son redondas. Acá no hay herrero de epopeya: hay merienda, el Thain, y el este como rumor.",
+        inn: "Merienda · casa y cama",
+        people: "El Thain (o su escriba)",
+        market: "Bywater · el Dragón Verde",
+        affairs: "Recados de la colina",
+        leave: "Camino del Frente",
+      },
+      frogmorton: {
+        welcome: "No es Hobbiton. Es lodo, lúpulo y el Gallo Flotante. Las puertas no son redondas. El cartel se pudre a propósito.",
+        inn: "El Gallo Flotante",
+        people: "La tabernera",
+        market: "Puesto del camino",
+        affairs: "Noticias del seto",
+        leave: "Seguir el firme",
+      },
+      bree: {
+        welcome: "Bree no es la Comarca con más chimeneas. Es el umbral: hombres y hobbits, el Póney, el yermo al este.",
+        inn: "El Póney Pisador",
+        people: "Montaraces y maestros",
+        market: "Plaza del mercado",
+        affairs: "Carteles y rumores",
+        leave: "Salir al yermo",
+      },
+      rivendel: {
+        welcome: "No hay herrero de pueblo. Hay una Casa, agua, y señores que miden el tiempo distinto.",
+        inn: "Techo de la Casa",
+        people: "Los señores",
+        market: "Dádivas y forja élfica",
+        affairs: "El hilo de la historia",
+        leave: "Partir del valle",
+      },
+      "minas-tirith": {
+        welcome: "Piedra blanca. Niveles. El mercado no es el de Bree: acá se discute el sur en voz baja.",
+        inn: "Casa de huéspedes",
+        people: "La Ciudadela",
+        market: "Mercado de la cuarta",
+        affairs: "Asuntos de Gondor",
+        leave: "Bajar las rampas",
+      },
+      edoras: {
+        welcome: "Madera, viento, caballos. Meduseld no es una posada: es un techo que mide.",
+        inn: "Mesón de la marca",
+        people: "Jinetes y consejeros",
+        market: "Feria del caballo",
+        affairs: "Recados de Théoden",
+        leave: "La llanura",
+      },
+      erebor: {
+        welcome: "La Montaña no vende pan: vende peso. El eco de las cámaras llega hasta la plaza.",
+        inn: "Posada bajo la puerta",
+        people: "Señores de Erebor",
+        market: "Lonja de la piedra",
+        affairs: "Asuntos de la Montaña",
+        leave: "El Dale",
+      },
+      tharbad: {
+        welcome: "Puente, fango, gente que ya no es de un reino. Tharbad cobra en silencio.",
+        inn: "Mesón del vado",
+        people: "Patrón del puente",
+        market: "Muelle",
+        affairs: "Trabajos del Gwathló",
+        leave: "El río",
+      },
+      "michel-delving": {
+        welcome: "Mathom-house, colinas, el Alcalde. Hobbiton queda al este y se nota.",
+        inn: "La taza del Alcalde",
+        people: "El Alcalde",
+        market: "Feria de la Comarca",
+        affairs: "Cuentas y recados",
+        leave: "Camino del Frente",
+      },
+      bywater: {
+        welcome: "El Dragón Verde. Noticias que no caben en Hobbiton. Espuma primero, este después.",
+        inn: "El Dragón Verde",
+        people: "El tabernero",
+        market: "Puesto de Bywater",
+        affairs: "Cotilleo de la Comarca",
+        leave: "Hacia Hobbiton",
+      },
+    };
+    return table[id] || {
+      welcome: place.caption || "El lugar tiene cara propia. No es la lista de siempre.",
+      inn: "Posada",
+      people: "Gente del lugar",
+      market: "Mercado",
+      affairs: "Asuntos",
+      leave: "Salir al camino",
+    };
+  }
+
+  function hubDelveChoices(place) {
+    const map = {
+      erebor: { label: "Bajar a las cámaras", id: "erebor" },
+      lothlorien: { label: "Cavernas del Nimrodel", id: "lorien-borde" },
+      gondolin: { label: "Amon Gwareth", id: "gondolin" },
+      menegroth: { label: "Las Mil Cavernas", id: "menegroth" },
+      nargothrond: { label: "Cavernas del Narog", id: "nargothrond" },
+      hithlum: { label: "Túneles del norte", id: "hithlum-interior" },
+      falas: { label: "Cavernas de Brithombar", id: "falas-cavernas" },
+      eregion: { label: "Ruinas de Hollin", id: "eregion" },
+      lindon: { label: "Salas bajo los Puertos", id: "lindon" },
+      himring: { label: "Fortaleza del paso", id: "himring-interior" },
+      nevrast: { label: "Cuevas de la costa", id: "nevrast-coast" },
+      "minas-morgul": { label: "Túneles bajo Morgul", id: "mordor-interior" },
+    };
+    const row = map[place.id];
+    if (!row) return [];
+    return [{ label: row.label, fn: () => startDelve(row.id, { backId: place.id }) }];
+  }
+
+  function sceneHubInn(place) {
+    const v = hubVoice(place);
+    narrate("<p><strong>" + v.inn + "</strong>. Cama, cubas, el cuerpo que deja de discutir. Lo demás espera afuera.</p>");
+    const items = [
+      { label: "Descansar", primary: true, fn: () => hubRest(place) },
+    ];
+    if (place.id === "frogmorton") {
+      items.push({
+        label: "Escuchar en el Gallo",
+        ask: "Percepción",
+        open: true,
+        fn: (r) => {
+          const t = r.value + skillBonus("percepcion");
+          const band = M.mt2(t);
+          S.rumor = S.rumor || band.ok;
+          const CB = window.COLIMBOS;
+          narrate(
+            band.ok
+              ? "<p>" + (CB ? CB.rumorFrog : "Hablan del Último Puente y de una posada que todavía atiende.") + "</p>"
+              : "<p>Risa, cubas, un canto desafinado. El dato se escapa entre el humo.</p>"
+          );
+          setChoices([{ label: "Volver", primary: true, fn: () => sceneHubInn(place) }]);
+        },
+      });
+    }
+    items.push(
+      { label: "Dados", fn: () => mechGamble(place) },
+      { label: "Curandero", fn: () => mechCureDisease(place) },
+      { label: "Curar herida vieja (15 oro)", fn: () => {
+        const pj = window.ROL_PJ;
+        if (!S.wound) narrate("<p>No hay herida vieja que curar.</p>");
+        else if ((pj.oro || 0) < 15) narrate("<p>Cuesta 15 oro.</p>");
+        else {
+          pj.oro -= 15;
+          S.wound = null;
+          savePj();
+          saveState();
+          narrate("<p>El cuerpo cierra un capítulo.</p>");
+        }
+        setChoices([{ label: "Volver", primary: true, fn: () => sceneHubInn(place) }]);
+      } },
+      { label: "Fiado / deuda", fn: () => mechLoan(place) },
+      { label: "Ofrenda", fn: () => mechBlessing(place) },
+      { label: "A la calle", fn: () => sceneHub(place) }
+    );
+    setChoices(items);
+  }
+
+  function sceneHubPeople(place) {
+    const pj = window.ROL_PJ;
+    const mentor = C.mentorFor ? C.mentorFor(place, pj.raza) : place.mentor;
+    const v = hubVoice(place);
+    narrate("<p><strong>" + v.people + "</strong>. Quien enseña, quien mide, quien todavía tiene tiempo.</p>");
+    const items = [
+      { label: "Hablar con " + (mentor ? mentor.title : "un maestro"), primary: true, fn: () => talkMentor(place) },
+      { label: "Mejorar habilidades", fn: () => sceneTrainers(place) },
+      { label: "Medirme", fn: () => sceneMeasure(place) },
+      { label: "Aprender sortilegios", fn: () => sceneSpellTeachers(place) },
+    ];
+    if (window.PATRONS && window.PATRONS.forPlace(place.id, (pj && pj.epoca) || "comunidad").length) {
+      items.push({ label: "Presencias (si se aparecen)", fn: () => scenePatrons(place) });
+    }
+    items.push({ label: "A la calle", fn: () => sceneHub(place) });
+    setChoices(items);
+  }
+
+  function sceneHubMarket(place) {
+    const v = hubVoice(place);
+    narrate("<p><strong>" + v.market + "</strong>. Precio, peso, y lo que no se grita.</p>");
+    const items = [
+      { label: "Comprar / vender", primary: true, fn: () => sceneShop(place) },
+      { label: "Herrero", fn: () => sceneSmith(place) },
+      { label: "Cofre", fn: () => mechStash(place) },
+    ];
+    if (C.shopTier && C.shopTier(place) >= 3) {
+      items.push({ label: "Joyero · herencia", fn: () => sceneHerenciaCity(place) });
+    }
+    items.push({
+      label: "Callejón (si hay)",
+      fn: () => {
+        const pj = window.ROL_PJ;
+        const cost = Math.round(40 * (S.priceMod || 1));
+        narrate("<p>Un callejón. Cosas que no se gritan. Arma +5 por " + cost + " oro.</p>");
+        setChoices([
+          {
+            label: "Comprar (+5 arma, " + cost + " oro)",
+            fn: () => {
+              if ((pj.oro || 0) < cost) narrate("<p>No alcanza.</p>");
+              else {
+                pj.oro -= cost;
+                pj.armaBonus = (Number(pj.armaBonus) || 0) + 5;
+                S.corruption = (S.corruption || 0) + 1;
+                savePj();
+                narrate("<p>Trato hecho. El acero es bueno. El origen, no.</p>");
+              }
+              setChoices([{ label: "Volver", primary: true, fn: () => sceneHubMarket(place) }]);
+            },
+          },
+          { label: "Salir", fn: () => sceneHubMarket(place) },
+        ]);
+      },
+    });
+    items.push({ label: "A la calle", fn: () => sceneHub(place) });
+    setChoices(items);
+  }
+
+  function sceneHubAffairs(place) {
+    const pj = window.ROL_PJ;
+    const v = hubVoice(place);
+    narrate("<p><strong>" + v.affairs + "</strong>. Lo que no es cama ni mercado: el hilo, el cartel, el desvío.</p>");
+    const items = [
+      { label: "Misiones", primary: true, fn: () => sceneQuests(place) },
+      { label: "Historia · arco", fn: () => sceneStory(place) },
+      { label: "Cartel de recompensas", fn: () => mechBountyBoard(place) },
+      { label: "Comprar un rumor (4 oro)", fn: () => mechBuyRumor(place) },
+      { label: "Contratar guía (12 oro)", fn: () => mechHireGuide(place) },
+      { label: "Bitácora", fn: () => {
+        const j = (S.journal || []).slice(-8);
+        narrate("<p><strong>Bitácora</strong></p>" + (j.length
+          ? j.map((x) => "<p class='mech'>Día " + x.day + " · " + x.line + "</p>").join("")
+          : "<p>Todavía en blanco.</p>"));
+        setChoices([{ label: "Volver", primary: true, fn: () => sceneHubAffairs(place) }]);
+      } },
+    ];
+    hubDelveChoices(place).forEach((c) => items.push(c));
+    if (window.EPOCAS && window.EPOCAS.canTravelAt(place, pj)) {
+      items.push({ label: "Las Edades (si tu vida alcanza)", fn: () => sceneEraTravel(place) });
+    }
+    items.push({ label: "A la calle", fn: () => sceneHub(place) });
+    setChoices(items);
+  }
+
   function sceneHub(place, xpNote) {
     place = place || here();
     if (!place) return renderRoad();
@@ -6069,15 +6465,14 @@
       ? "<p class='loot-card'><strong>" + st.hud + "</strong><br/>" + st.line +
         (st.next ? "<br/>" + st.next : "") + "</p>"
       : "";
-    setTitle(place.name + " · ciudad");
+    const voice = hubVoice(place);
+    setTitle(place.name);
     setScene(place.image, place.caption);
     narrate(
       (xpNote || "") + welcome + ready + storyCard +
-      "<p><strong>" + place.name + "</strong>. " + (place.caption || "") + fameLine + "</p>" +
-      "<p>Acá el viaje se vuelve otra cosa: se come, se compra, se entrena, se habla con quien sabe más que vos. " +
-      (mentor ? "Hay quien escucha: <em>" + mentor.title + "</em>." : "") + "</p>" +
+      "<p><strong>" + place.name + "</strong>. " + voice.welcome + fameLine + "</p>" +
+      (mentor ? "<p>Hay quien escucha: <em>" + mentor.title + "</em>.</p>" : "") +
       "<p class='mech'>Nivel " + (pj.nivel || 1) + " · " + (pj.px || 0) + " PX · faltan " + nextNeed +
-      (window.EPOCAS ? " · época " + window.EPOCAS.label(pj.epoca) : "") +
       (J ? " · " + J.xpBar(pj, M) : "") +
       " · PP " + (pj.pp || 0) + "/" + (M.maxPowerPoints ? M.maxPowerPoints(pj) : 0) +
       (fame ? " · fama " + fame : "") +
@@ -6091,95 +6486,13 @@
       (window.EPOCAS ? window.EPOCAS.hubLine(pj) : "") +
       eye()
     );
-    const _hubItems = [
-      ...(window.PATRONS && window.PATRONS.forPlace(place.id, (pj && pj.epoca) || "comunidad").length
-        ? [{ label: "★ Presencias · Valar / Maiar / Istari", fn: () => scenePatrons(place) }]
-        : []),
-      ...(window.EPOCAS && window.EPOCAS.canTravelAt(place, pj)
-        ? [{ label: "★ Viaje temporal (época)", primary: true, fn: () => sceneEraTravel(place) }]
-        : []),
-      ...(place.id === "erebor" ? [{ label: "Bajar a las cámaras de la Montaña (exploración)", primary: true, fn: () => startDelve("erebor", { backId: "erebor" }) }] : []),
-      ...(place.id === "lothlorien" ? [{ label: "Cavernas del Nimrodel (borde)", fn: () => startDelve("lorien-borde", { backId: "lothlorien" }) }] : []),
-      ...(place.id === "gondolin" ? [{ label: "Amon Gwareth · salas bajo la meseta", primary: true, fn: () => startDelve("gondolin", { backId: "gondolin" }) }] : []),
-      ...(place.id === "menegroth" ? [{ label: "Las Mil Cavernas (exploración larga)", primary: true, fn: () => startDelve("menegroth", { backId: "menegroth" }) }] : []),
-      ...(place.id === "nargothrond" ? [{ label: "Cavernas del Narog", primary: true, fn: () => startDelve("nargothrond", { backId: "nargothrond" }) }] : []),
-      ...(place.id === "hithlum" ? [{ label: "Fortalezas y túneles del norte", fn: () => startDelve("hithlum-interior", { backId: "hithlum" }) }] : []),
-      ...(place.id === "falas" ? [{ label: "Cavernas de Brithombar", fn: () => startDelve("falas-cavernas", { backId: "falas" }) }] : []),
-      ...(place.id === "eregion" ? [{ label: "Ruinas de Hollin · forjas y bóvedas", primary: true, fn: () => startDelve("eregion", { backId: "eregion" }) }] : []),
-      ...(place.id === "lindon" ? [{ label: "Salas bajo los Puertos Grises", fn: () => startDelve("lindon", { backId: "lindon" }) }] : []),
-      ...(place.id === "himring" ? [{ label: "Fortaleza del paso (exploración larga)", primary: true, fn: () => startDelve("himring-interior", { backId: "himring" }) }] : []),
-      ...(place.id === "nevrast" ? [{ label: "Cuevas de la costa", fn: () => startDelve("nevrast-coast", { backId: "nevrast" }) }] : []),
-      ...(place.id === "minas-morgul" ? [{ label: "Túneles bajo Morgul (exploración)", primary: true, fn: () => startDelve("mordor-interior", { backId: "minas-morgul" }) }] : []),
-      ...((C.shopTier && C.shopTier(place) >= 3) ? [{ label: "Joyero · herencia (slots)", fn: () => sceneHerenciaCity(place) }] : []),
-      { label: "Hablar con " + (mentor ? mentor.title : "un maestro"), primary: true, fn: () => talkMentor(place) },
-      { label: "Maestros · mejorar habilidades", fn: () => sceneTrainers(place) },
-      { label: "Medirme · buscar un digno", fn: () => sceneMeasure(place) },
-      { label: "Herrero · forja y temple", fn: () => sceneSmith(place) },
-      { label: "Aprender sortilegios", fn: () => sceneSpellTeachers(place) },
-      { label: "Mercado / tienda", fn: () => sceneShop(place) },
-      { label: "Misiones del lugar", fn: () => sceneQuests(place) },
-      { label: "★ Historia · arco principal", fn: () => sceneStory(place) },
-      { label: "Cartel de recompensas", fn: () => mechBountyBoard(place) },
-      { label: "Comprar un rumor (4 oro)", fn: () => mechBuyRumor(place) },
-      { label: "Contratar guía (12 oro)", fn: () => mechHireGuide(place) },
-      { label: "Cofre · guardar/retirar oro", fn: () => mechStash(place) },
-      { label: "Fiado / pagar deuda", fn: () => mechLoan(place) },
-      { label: "Ofrenda / bendición", fn: () => mechBlessing(place) },
-      { label: "Curandero (enfermedad)", fn: () => mechCureDisease(place) },
-      { label: "Dados en la posada", fn: () => mechGamble(place) },
-      { label: "Mercado negro (si hay)", fn: () => {
-        const pj = window.ROL_PJ;
-        const cost = Math.round(40 * (S.priceMod || 1));
-        narrate("<p>Un callejón. Cosas que no se gritan. Arma +5 por " + cost + " oro (caro, sin preguntas).</p>");
-        setChoices([
-          {
-            label: "Comprar (+5 arma, " + cost + " oro)",
-            fn: () => {
-              if ((pj.oro || 0) < cost) {
-                narrate("<p>No alcanza.</p>");
-              } else {
-                pj.oro -= cost;
-                pj.armaBonus = (Number(pj.armaBonus) || 0) + 5;
-                S.corruption = (S.corruption || 0) + 1;
-                savePj();
-                narrate("<p>Trato hecho. El acero es bueno. El origen, no.</p>");
-              }
-              setChoices([{ label: "Volver", primary: true, fn: () => sceneHub(place) }]);
-            },
-          },
-          { label: "Salir", fn: () => sceneHub(place) },
-        ]);
-      } },
-      { label: "Leer el diario", fn: () => {
-        const j = (S.journal || []).slice(-8);
-        narrate("<p><strong>Bitácora</strong></p>" + (j.length
-          ? j.map((x) => "<p class='mech'>Día " + x.day + " · " + x.line + "</p>").join("")
-          : "<p>Todavía en blanco.</p>"));
-        setChoices([{ label: "Volver", primary: true, fn: () => sceneHub(place) }]);
-      } },
-      { label: "Exportar crónica", fn: () => {
-        obraExportChronicle();
-        setChoices([{ label: "Volver", primary: true, fn: () => sceneHub(place) }]);
-      } },
-      { label: "Curar herida persistente (15 oro)", fn: () => {
-        const pj = window.ROL_PJ;
-        if (!S.wound) {
-          narrate("<p>No hay herida vieja que curar.</p>");
-        } else if ((pj.oro || 0) < 15) {
-          narrate("<p>Cuesta 15 oro.</p>");
-        } else {
-          pj.oro -= 15;
-          S.wound = null;
-          savePj();
-          saveState();
-          narrate("<p>El cuerpo cierra un capítulo.</p>");
-        }
-        setChoices([{ label: "Volver", primary: true, fn: () => sceneHub(place) }]);
-      } },
-      { label: "Descansar (posada)", fn: () => hubRest(place) },
-      { label: "Salir al camino", fn: () => renderRoad(place.name + " a la espalda.") },
-    ];
-    setChoices(_hubItems);
+    setChoices([
+      { label: voice.inn, primary: true, fn: () => sceneHubInn(place) },
+      { label: voice.people, fn: () => sceneHubPeople(place) },
+      { label: voice.market, fn: () => sceneHubMarket(place) },
+      { label: voice.affairs, fn: () => sceneHubAffairs(place) },
+      { label: voice.leave, fn: () => renderRoad(place.name + " a la espalda.") },
+    ]);
   }
 
   function combatReadySpells(pj) {
@@ -6262,7 +6575,7 @@
         mods: mods,
         tn: fight.foe.bd + 40,
       }) : "";
-      const at = K.lookupAT(total, fight.foe.armor);
+      const at = K.lookupAT(total, fight.foe.armor, w);
       if (!at.miss) {
         fight.foe.hitsNow -= at.hits;
         drainFoeEnergy(6 + at.hits);
@@ -7180,40 +7493,11 @@
   }
 
   function sceneHobbiton(xpNote) {
-    setTitle("Hobbiton");
-    const home = S.homeId === "hobbiton";
-    narrate(
-      (xpNote || "") +
-      (home
-        ? "<p>El Camino del Frente huele a pan y a hierba cortada. Las puertas redondas miran al sol como si el mundo no tuviera este. Acá creciste. El umbral todavía te queda a la medida — por ahora.</p>"
-        : "<p>El Camino del Frente huele a pan y a hierba cortada. Las puertas redondas miran al sol de la tarde como si el mundo no tuviera este.</p>") +
-      "<p>Rivendel no es el fin: es un valle entre muchos. Al oeste, Michel Delving. Al este, el mundo.</p>" +
-      "<p>" + pjName() + " pone el pie en el firme.</p>" +
-      eye()
-    );
-    setChoices(travelChoices());
+    sceneHub(C.placeById("hobbiton"), xpNote);
   }
 
-  function sceneFrogmorton() {
-    setTitle("Frogmorton");
-    narrate(
-      "<p>Posada de paso. Lúpulo, ropa mojada, una mesa donde las noticias llegan antes que los viajeros. Alguien habla de Bree como quien habla del tiempo: el seto sigue, el Póney no cierra, el este cobra caro.</p>" +
-      "<p>Afuera, el lodo se pega a las botas. Adentro, la cerveza ayuda a olvidar que mañana el camino se pone más solo.</p>" +
-      eye()
-    );
-    setChoices(travelChoices().concat([
-      { label: "Escuchar en la posada", ask: "Percepción", open: true, fn: (r) => {
-        const t = r.value + skillBonus("percepcion");
-        const band = M.mt2(t);
-        S.rumor = S.rumor || band.ok;
-        narrate(
-          band.ok
-            ? "<p>Un arriero, voz baja: entre el puente y Bree hay hombres que no son de la Comarca cobrando «peaje». No son Bounders. No son amigos. Si tenéis oro, dice, escondedlo bajo el pan.</p>"
-            : "<p>Risa, cubas, un canto desafinado. Nada que no sepa un chico de Frogmorton. El dato se escapa entre el humo.</p>"
-        );
-        setChoices(travelChoices());
-      } },
-    ]));
+  function sceneFrogmorton(xpNote) {
+    sceneHub(C.placeById("frogmorton"), xpNote);
   }
 
   function sceneBridge() {
@@ -7241,7 +7525,7 @@
       eye()
     );
     setChoices([
-      { label: "Servicios de Bree (mentor, tienda, misiones)", primary: true, fn: () => sceneHub(C.placeById("bree")) },
+      { label: "La villa · cinco cosas", primary: true, fn: () => sceneHub(C.placeById("bree")) },
       { label: "El Póney Pisador", fn: scenePony },
       { label: "Plaza del mercado", fn: sceneMarket },
       { label: "Subir la colina", ask: "Percepción", open: true, fn: hillLook },
@@ -7306,9 +7590,13 @@
     const deep = CP && CP.BREE && band.ok
       ? CP.BREE.rumorsDeep[Math.floor(Math.random() * CP.BREE.rumorsDeep.length)]
       : null;
+    const CB = window.COLIMBOS;
+    const colimboLine = (CB && band.ok && !(S.colimbos && S.colimbos.stage === "done"))
+      ? "<p>" + CB.rumorBree + "</p>"
+      : "";
     narrate(
       band.ok
-        ? "<p>" + (deep || "Tres hilos: peaje falso, Quebradas, Amon Sûl.") + "</p>"
+        ? "<p>" + (deep || "Tres hilos: peaje falso, Quebradas, Amon Sûl.") + "</p>" + colimboLine
         : "<p>Risa, cubas, un canto desafinado. La sala está llena de ruido y vacía de secretos… o vos no llegaste a tiempo para oírlos.</p>"
     );
     setChoices([{ label: "Seguir en el Póney", primary: true, fn: scenePony }]);
@@ -7417,10 +7705,167 @@
     saveState();
   }
 
+  function sceneColimbos() {
+    const CB = window.COLIMBOS;
+    const st = CB ? CB.state(S) : (S.colimbos = S.colimbos || { stage: "inn" });
+    setScene("trollshaws.png", CB ? CB.innCaption : "Páramo Largo");
+    setTitle(CB ? CB.title : "Páramo Largo");
+    saveState();
+
+    if (st.stage === "done") {
+      narrate(
+        "<p>La Última Posada sigue. Los Colimbos no hacen fiesta: sirven sidra y miran el páramo como quien ya contó las ovejas.</p>" +
+        "<p>La hendidura queda al norte. El puente, al sur. El este no se volvió más amable — solo un poco más conocido.</p>" +
+        eye()
+      );
+      setChoices([
+        { label: "La hendidura otra vez", fn: () => startDelve("cueva-trolls", { backId: "ultimo-puente" }) },
+        { label: "Volver al puente", primary: true, fn: () => enterPlace(C.placeById("ultimo-puente")) },
+      ]);
+      return;
+    }
+
+    if (st.stage === "return" || st.cave) {
+      const gold = gainGold(18, "Colimbos · vuelta");
+      awardXp(400, "colimbos");
+      st.stage = "done";
+      saveState();
+      narrate(
+        "<p>Volvés con barro hasta las rodillas y el olor de la hendidura en la capa. En la posada, una mujer de Rhudaur —Colimbo, como el resto de la casa— no pregunta cuántos eran. Pregunta si el pastor vuelve. La respuesta no es suave. Ella asiente igual: eso también es un oficio.</p>" +
+        "<p>Te dejan el rincón junto al fuego. Hay pan, sidra, y un saquito que no es limosna: es el precio de que alguien haya ido.</p>" +
+        "<p class='loot-card'>+" + gold + " oro · +400 PX · Los Colimbos de Páramo Largo</p>" +
+        eye()
+      );
+      setChoices([
+        { label: "Quedarse la noche", fn: () => {
+          restEnergy(80);
+          S.hits = Math.min(maxPv(), S.hits + 8);
+          advanceTime(10);
+          paintHud();
+          enterPlace(C.placeById("ultimo-puente"));
+        } },
+        { label: "Al puente", primary: true, fn: () => enterPlace(C.placeById("ultimo-puente")) },
+      ]);
+      return;
+    }
+
+    if (st.tracked) {
+      narrate(
+        "<p>El páramo se estrecha. Tres pares de huellas, demasiado grandes para lobo, demasiado torpes para hombre. El olor a carne vieja no es del ganado.</p>" +
+        "<p>Entre las piedras, una hendidura. El básico la nombra: acá empieza lo que el camino no dibuja.</p>" +
+        eye()
+      );
+      setChoices([
+        {
+          label: "Entrar a la hendidura",
+          primary: true,
+          fn: () => {
+            st.stage = "cave";
+            saveState();
+            startDelve("cueva-trolls", { backId: "ultimo-puente" });
+          },
+        },
+        { label: "Volver a la posada", fn: () => { st.stage = "inn"; saveState(); sceneColimbos(); } },
+      ]);
+      return;
+    }
+
+    if (st.heard) {
+      narrate(
+        "<p>Los Colimbos no dramatizan. Falta un pastor. Falta ganado. Al norte, el Páramo Largo: juncos, barro, un bosque que no es de hobbits. Dicen tres formas al atardecer. Dicen que los lobos de acá no marcan territorio: lo vacían.</p>" +
+        "<p>Nadie te contrata con un cartel. Te miran el calzado y el arma y esperan que entiendas.</p>" +
+        eye()
+      );
+      setChoices([
+        {
+          label: "Rastrear el páramo",
+          ask: "Rastrear",
+          open: true,
+          primary: true,
+          fn: (r) => {
+            const t = r.value + skillBonus("rastrear") + tiredMod();
+            const band = M.mt2(t);
+            advanceTime(3);
+            spendEnergy(12);
+            if (band.ok) {
+              st.tracked = true;
+              st.stage = "marsh";
+              saveState();
+              awardXp(120, "colimbos-rastro");
+              sceneColimbos();
+              return;
+            }
+            narrate("<p>" + band.label + " (" + t + "). El barro se come las huellas. Un lobo —este sí es lobo— no está de acuerdo con tu oficio.</p>");
+            setChoices([{
+              label: "El lobo",
+              primary: true,
+              fn: () => startFight("lobo", { after: () => {
+                st.tracked = true;
+                st.stage = "marsh";
+                saveState();
+                sceneColimbos();
+              } }),
+            }]);
+          },
+        },
+        { label: "Preguntar otra vez", fn: () => { st.heard = true; sceneColimbos(); } },
+        { label: "Al puente", fn: () => enterPlace(C.placeById("ultimo-puente")) },
+      ]);
+      return;
+    }
+
+    narrate(
+      "<p>Piedra modesta, techo que gotea a propósito. La Última Posada: el punto civilizado más al este del camino viejo. Pastores de Rhudaur, un cazador que no se presenta, sidra que sabe a manzana y a bodega.</p>" +
+      "<p>Detrás del mostrador, los Colimbos. No son hobbits. No son de Bree. Son la casa que no cerró cuando el reino se fue.</p>" +
+      eye()
+    );
+    setChoices([
+      {
+        label: "Hablar con la casa",
+        ask: "Percepción",
+        open: true,
+        primary: true,
+        fn: (r) => {
+          const t = r.value + skillBonus("percepcion");
+          const band = M.mt2(t);
+          st.heard = true;
+          st.stage = "talk";
+          saveState();
+          if (band.ok) awardXp(80, "colimbos-oido");
+          sceneColimbos();
+        },
+      },
+      { label: "Pedir sidra y oír", fn: () => {
+        st.heard = true;
+        st.stage = "talk";
+        saveState();
+        sceneColimbos();
+      } },
+      { label: "Volver al puente", fn: () => enterPlace(C.placeById("ultimo-puente")) },
+    ]);
+  }
+
   function sceneLastBridge() {
+    const CB = window.COLIMBOS;
+    const done = CB && CB.done(S);
     setTitle("Último Puente");
-    narrate("<p>El puente aguanta. Al este, el bosque de los trolls. Entre las piedras, a veces, una hendidura que no está en los mapas de la Comarca.</p>" + eye());
-    setChoices(travelChoices());
+    setScene("trollshaws.png", "El Mitheithel. Después, el páramo.");
+    narrate(
+      "<p>El puente aguanta. Al norte, el Páramo Largo: juncos, una posada de piedra que todavía atiende. Los Colimbos. Al este, el bosque de los trolls.</p>" +
+      (done
+        ? "<p>Ya fuiste. El puente no cambió. Vos sí, un poco.</p>"
+        : "<p>Esto no es una hendidura en el menú: es la aventura que el básico pone cuando el camino ya llegó al bosque.</p>") +
+      eye()
+    );
+    const items = [
+      { label: done ? "La Última Posada (otra vez)" : "Los Colimbos · Páramo Largo", primary: true, fn: sceneColimbos },
+    ];
+    if (done) {
+      items.push({ label: "La hendidura de las piedras", fn: () => startDelve("cueva-trolls", { backId: "ultimo-puente" }) });
+      items.push({ label: "Cueva de orcos (bosque)", fn: () => startDelve("cueva-orcos", { backId: "ultimo-puente" }) });
+    }
+    items.push({ label: "El camino", fn: () => renderRoad("El puente a la espalda.") });
+    setChoices(items.concat(travelChoices().filter((c) => !/Colimbos|hendidura|Desvío/.test(c.label || ""))));
   }
 
   function sceneFord() {
@@ -7518,14 +7963,19 @@
     S.phase = "place";
     const ori = OR ? OR.forPj(window.ROL_PJ) : { placeId: "hobbiton", homeName: "Hobbiton", youth: "" };
     let home = C.placeById(ori.placeId) || C.placeById("hobbiton");
-    const ep = window.EPOCAS && window.ROL_PJ ? window.EPOCAS.current(window.ROL_PJ) : null;
+    const pj = window.ROL_PJ;
+    const ep = window.EPOCAS && pj ? window.EPOCAS.current(pj) : null;
     if (ep && ep.map === "beleriand") {
-      home = C.placeById("gondolin") || C.placeById("hithlum") || home;
+      if (pj.raza === "sindar" || pj.raza === "silvano") {
+        home = C.placeById("falas") || C.placeById("gondolin") || home;
+      } else {
+        home = C.placeById("gondolin") || C.placeById("hithlum") || home;
+      }
     } else if (ep && ep.id === "anillos") {
       home = C.placeById("lindon") || C.placeById("eregion") || home;
     }
-    if (window.EPOCAS && !window.EPOCAS.placeVisible(home, window.ROL_PJ)) {
-      home = (window.EPOCAS.activePlaces(window.ROL_PJ)[0]) || home;
+    if (window.EPOCAS && !window.EPOCAS.placeVisible(home, pj)) {
+      home = (window.EPOCAS.activePlaces(pj)[0]) || home;
     }
     S.homeId = home.id;
     S.km = home.km;
@@ -7619,6 +8069,7 @@
       if (XP.mergeWorld) XP.mergeWorld();
     }
     if (window.BELERIAND && window.BELERIAND.mergeWorld) window.BELERIAND.mergeWorld();
+    if (window.EDAD && window.EDAD.merge) window.EDAD.merge();
     loadState();
     restoreDestPending();
     syncAllDelveQuestProgress();
